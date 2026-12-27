@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Prediction Market Kelly &amp; Expected Value Calculator (Open Source)</title>
+  <meta
+    name="description"
+    content="Free, open-source, 100% client-side Half-Kelly, Quarter-Kelly, break-even probability, and fee-adjusted expected value calculator for binary prediction markets."
+  />
+  <meta name="theme-color" content="#0b101b" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#calculator-main">Skip to calculator</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-block">
+        <span class="badge" aria-label="Open source MIT license">MIT Open Source</span>
+        <h1>Prediction Market Kelly &amp; +EV Calculator</h1>
+        <p class="lead">
+          Zero-dependency binary contract position sizer for Polymarket, Kalshi, and event-contract
+          order books. Compute fee-adjusted break-even odds, Half-Kelly sizing, and estimation-error
+          stress curves locally in your browser.
+        </p>
+      </div>
+      <nav class="header-links" aria-label="Reference links">
+        <a href="https://p.day/calculator/" rel="noopener">Full P.DAY Calculator</a>
+        <a href="https://p.day/methodology/" rel="noopener">Methodology</a>
+        <a href="https://p.day/openapi.json" rel="noopener">OpenAPI Spec</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="calculator-main" class="container">
+    <section class="preset-bar" aria-label="Example scenarios">
+      <span class="preset-label">Presets:</span>
+      <button type="button" class="preset-btn" data-preset="macro">Macro 42c vs 55%</button>
+      <button type="button" class="preset-btn" data-preset="longshot">Longshot 18c vs 26%</button>
+      <button type="button" class="preset-btn" data-preset="favorite">Favorite 78c vs 85%</button>
+      <button type="button" class="preset-btn" data-preset="negative">Negative EV Trap 60c vs 55%</button>
+    </section>
+
+    <div class="workspace-grid">
+      <section class="card inputs-card" aria-labelledby="inputs-heading">
+        <h2 id="inputs-heading">Contract &amp; Bankroll Inputs</h2>
+
+        <form id="kelly-form" novalidate>
+          <div class="field-group">
+            <label for="bankroll">Bankroll (USD)</label>
+            <div class="input-wrap">
+              <span class="unit-prefix" aria-hidden="true">$</span>
+              <input
+                id="bankroll"
+                name="bankroll"
+                type="number"
+                min="1"
+                max="100000000"
+                step="10"
+                value="1000"
+                inputmode="decimal"
+                required
+              />
+            </div>
+            <p class="field-hint">Total capital allocated to this prediction market strategy.</p>
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label for="share-price">Market Share Price (cents)</label>
+              <div class="input-wrap">
+                <input
+                  id="share-price"
+                  name="sharePrice"
+                  type="number"
+                  min="1"
+                  max="99"
+                  step="0.5"
+                  value="42"
+                  inputmode="decimal"
+                  required
+                />
+                <span class="unit-suffix" aria-hidden="true">c</span>
+              </div>
+              <p class="field-hint">Entry price per $1.00 binary share (1c to 99c).</p>
+            </div>
+
+            <div class="field-group">
+              <label for="true-prob">Your Estimated Probability (%)</label>
+              <div class="input-wrap">
+                <input
+                  id="true-prob"
+                  name="trueProb"
+                  type="number"
+                  min="1"
+                  max="99"
+                  step="0.5"
+                  value="55"
+                  inputmode="decimal"
+                  required
+                />
+                <span class="unit-suffix" aria-hidden="true">%</span>
+              </div>
+              <p class="field-hint">Calibrated true win probability for the chosen side.</p>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label for="fee-bps">Execution Fee / Slippage (bps)</label>
+              <div class="input-wrap">
+                <input
+                  id="fee-bps"
+                  name="feeBps"
+                  type="number"
+                  min="0"
+                  max="1500"
+                  step="10"
+                  value="0"
+                  inputmode="decimal"
+                />
+                <span class="unit-suffix" aria-hidden="true">bps</span>
+              </div>
+              <p class="field-hint">0 bps for maker limit orders; 100 bps = 1.00% friction.</p>
+            </div>
+
+            <div class="field-group">
+              <label for="max-cap">Hard Bankroll Cap (%)</label>
+              <div class="input-wrap">
+                <input
+                  id="max-cap"
+                  name="maxCap"
+                  type="number"
+                  min="0.5"
+                  max="100"
+                  step="0.5"
+                  value="10"
+                  inputmode="decimal"
+                />
+                <span class="unit-suffix" aria-hidden="true">%</span>
+              </div>
+              <p class="field-hint">Risk guardrail capping any single contract exposure.</p>
+            </div>
+          </div>
+
+          <fieldset class="fraction-fieldset">
+            <legend>Kelly Sizing Fraction</legend>
+            <div class="segmented" role="radiogroup" aria-label="Kelly multiplier">
+              <label class="seg-option">
+                <input type="radio" name="kellyMult" value="0.25" />
+                <span>Quarter (0.25x)</span>
+              </label>
+              <label class="seg-option">
+                <input type="radio" name="kellyMult" value="0.5" checked />
+                <span>Half (0.50x)</span>
+              </label>
+              <label class="seg-option">
+                <input type="radio" name="kellyMult" value="1" />
+                <span>Full (1.00x)</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="form-actions">
+            <button type="button" id="copy-summary-btn" class="btn-secondary">Copy Summary</button>
+            <button type="button" id="reset-btn" class="btn-ghost">Reset</button>
+            <span id="copy-status" class="copy-status" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="card outputs-card" aria-labelledby="outputs-heading">
+        <div class="card-header-row">
+          <h2 id="outputs-heading">Position Sizing &amp; Edge Breakdown</h2>
+          <span id="signal-pill" class="signal-pill signal-positive" aria-live="polite">+EV Edge</span>
+        </div>
+
+        <div id="validation-alert" class="alert-box" role="alert" hidden></div>
+
+        <div class="kpi-grid" aria-live="polite">
+          <article class="kpi-tile kpi-primary">
+            <span class="kpi-label">Recommended Stake</span>
+            <strong id="out-stake" class="kpi-value mono">$0.00</strong>
+            <span id="out-stake-pct" class="kpi-sub mono">0.00% of bankroll</span>
+          </article>
+
+          <article class="kpi-tile">
+            <span class="kpi-label">Fee-Adjusted Break-Even</span>
+            <strong id="out-breakeven" class="kpi-value mono">0.00%</strong>
+            <span id="out-edge" class="kpi-sub mono">Edge: +0.00%</span>
+          </article>
+
+          <article class="kpi-tile">
+            <span class="kpi-label">Payout Multiplier</span>
+            <strong id="out-multiplier" class="kpi-value mono">0.00x</strong>
+            <span id="out-net-odds" class="kpi-sub mono">Net odds b = 0.00</span>
+          </article>
+
+          <article class="kpi-tile">
+            <span class="kpi-label">Expected Value (ROI)</span>
+            <strong id="out-ev-pct" class="kpi-value mono">+0.00%</strong>
+            <span id="out-ev-usd" class="kpi-sub mono">+$0.00 expected</span>
+          </article>
+        </div>
+
+        <dl class="detail-list">
+          <div class="detail-row">
+            <dt>Effective Share Cost</dt>
+            <dd id="out-eff-cost" class="mono">$0.4200</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Shares Purchased</dt>
+            <dd id="out-shares" class="mono">0.00</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Net Profit if Correct</dt>
+            <dd id="out-win-profit" class="mono">$0.00</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Max Loss if Wrong</dt>
+            <dd id="out-max-loss" class="mono">$0.00</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Full / Half / Quarter Kelly</dt>
+            <dd id="out-kelly-trio" class="mono">0.00% / 0.00% / 0.00%</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Expected Log-Growth (g)</dt>
+            <dd id="out-log-growth" class="mono">+0.000% / trade</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+
+    <section class="card stress-card" aria-labelledby="stress-heading">
+      <div class="card-header-row">
+        <h2 id="stress-heading">Estimation-Error Stress Test</h2>
+        <span class="muted-note">Expected log-growth rate when true win rate differs from your estimate</span>
+      </div>
+      <div class="table-scroll">
+        <table class="stress-table">
+          <thead>
+            <tr>
+              <th scope="col">True Probability Reality</th>
+              <th scope="col">Actual Edge</th>
+              <th scope="col">Quarter-Kelly Log-Growth</th>
+              <th scope="col">Half-Kelly Log-Growth</th>
+              <th scope="col">Full-Kelly Log-Growth</th>
+            </tr>
+          </thead>
+          <tbody id="stress-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card formula-card" aria-labelledby="formula-heading">
+      <h2 id="formula-heading">Mathematical Formulas</h2>
+      <div class="formula-grid">
+        <div>
+          <h3>1. Effective Cost &amp; Net Odds</h3>
+          <p class="mono formula-line">c_eff = min(0.9999, c * (1 + fee_bps / 10000))</p>
+          <p class="mono formula-line">b = (1 - c_eff) / c_eff</p>
+        </div>
+        <div>
+          <h3>2. Expected Value &amp; Kelly Fraction</h3>
+          <p class="mono formula-line">EV% = (p / c_eff) - 1</p>
+          <p class="mono formula-line">f* = max(0, (p * b - (1 - p)) / b)</p>
+        </div>
+        <div>
+          <h3>3. Expected Compound Log-Growth</h3>
+          <p class="mono formula-line">g(f) = p * ln(1 + f * b) + (1 - p) * ln(1 - f)</p>
+          <p class="muted-note">
+            Half-Kelly (0.5 * f*) captures 75% of maximum log-growth with 25% of variance and
+            protects bankrolls against probability over-estimation.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        Open-source educational math tool released under the MIT License. Maintained alongside
+        <a href="https://p.day/" rel="noopener">Poly Day (p.day)</a> — explore the
+        <a href="https://p.day/calculator/" rel="noopener">live Polymarket Kelly Calculator</a> and
+        <a href="https://p.day/methodology/" rel="noopener">telemetry &amp; risk methodology</a>.
+      </p>
+      <p class="footer-note">
+        100% client-side computation. Zero telemetry, zero cookies, zero external requests.
+      </p>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
